@@ -1,0 +1,950 @@
+openapi: 3.1.0
+info:
+  title: MedAlarma API
+  version: 1.0.0
+  description: |
+    Contrato REST compartido de **MedAlarma** (`/api/v1`).
+    - Fuente de verdad: `apps/backend` (Laravel 13 + Sanctum + PostgreSQL 18.7).
+    - Consumidores: `apps/web` (Next.js) y `apps/mobile` (Flutter).
+servers:
+  - url: http://localhost:8000
+    description: Desarrollo local
+security: []
+paths:
+  /api/v1/health:
+    get:
+      summary: Healthcheck de la API v1
+      operationId: getHealth
+      tags: [System]
+      responses:
+        "200":
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, timestamp]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  service:
+                    type: string
+                    const: medalarma-api
+                  version:
+                    type: string
+                    const: v1
+                  timestamp:
+                    type: string
+                    format: date-time
+  /api/v1/auth/register:
+    post:
+      summary: Registrar usuario, consentimientos iniciales y perfil autónomo opcional
+      operationId: registerUser
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Usuario creado y token emitido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/auth/login:
+    post:
+      summary: Iniciar sesión y emitir token Sanctum
+      operationId: loginUser
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/auth/logout:
+    post:
+      summary: Revocar el token Bearer actual
+      operationId: logoutUser
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Sesión cerrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/me:
+    get:
+      summary: Obtener usuario autenticado y sus perfiles
+      operationId: getMe
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Usuario autenticado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/patients:
+    get:
+      summary: Listar perfil propio y pacientes acompañados por el usuario
+      operationId: listPatients
+      tags: [Patients]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Perfiles accesibles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [own_profile, accompanied_patients]
+                properties:
+                  own_profile:
+                    oneOf:
+                      - $ref: "#/components/schemas/PatientProfile"
+                      - type: "null"
+                  accompanied_patients:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CaregiverRelationship"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/patients/dependents:
+    post:
+      summary: Crear un perfil de paciente dependiente con el usuario como cuidador principal
+      operationId: storeDependentPatient
+      tags: [Patients]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreDependentPatientRequest"
+      responses:
+        "201":
+          description: Perfil dependiente creado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [patient, relationship]
+                properties:
+                  patient:
+                    $ref: "#/components/schemas/PatientProfile"
+                  relationship:
+                    $ref: "#/components/schemas/CaregiverRelationship"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/patients/{patient}/medications:
+    get:
+      summary: Listar medicamentos disponibles (catálogo compartido + personales del paciente)
+      operationId: listPatientMedications
+      tags: [Medications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Lista de medicamentos disponibles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [medications]
+                properties:
+                  medications:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Medication"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: Crear un medicamento personal para el paciente
+      operationId: storePersonalMedication
+      tags: [Medications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StorePersonalMedicationRequest"
+      responses:
+        "201":
+          description: Medicamento personal creado
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/patients/{patient}/treatments:
+    get:
+      summary: Listar tratamientos del paciente con sus pautas vigentes
+      operationId: listPatientTreatments
+      tags: [Treatments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Tratamientos del paciente
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: Crear un tratamiento para el paciente
+      operationId: storeTreatment
+      tags: [Treatments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreTreatmentRequest"
+      responses:
+        "201":
+          description: Tratamiento creado
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/treatments/{treatment}/medications:
+    post:
+      summary: Asociar un medicamento a un tratamiento (versión 1 de la pauta)
+      operationId: storeTreatmentMedication
+      tags: [Treatments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: treatment
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreTreatmentMedicationRequest"
+      responses:
+        "201":
+          description: Pauta creada (versión 1)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/treatment-medications/{treatmentMedication}/versions:
+    post:
+      summary: Versionar una pauta de tratamiento sin alterar el historial
+      operationId: storeRegimenVersion
+      tags: [Treatments]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: treatmentMedication
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreRegimenVersionRequest"
+      responses:
+        "201":
+          description: Nueva versión creada y dosis futuras pendientes canceladas
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/patients/{patient}/doses:
+    get:
+      summary: Listar dosis programadas y resumen de adherencia del paciente
+      operationId: listPatientDoses
+      tags: [Doses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Agenda/historial de dosis y métricas de adherencia
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/scheduled-doses/{scheduledDose}/declarations:
+    post:
+      summary: Registrar declaración idempotente sobre una dosis programada
+      operationId: storeDoseDeclaration
+      tags: [Doses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: scheduledDose
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreDoseDeclarationRequest"
+      responses:
+        "200":
+          description: Reintento idempotente del mismo client_event_id
+        "201":
+          description: Declaración registrada
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/scheduled-doses/{scheduledDose}/corrections:
+    post:
+      summary: Registrar corrección explícita (HISTORY) sobre una dosis programada
+      operationId: storeDoseCorrection
+      tags: [Doses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: scheduledDose
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreDoseCorrectionRequest"
+      responses:
+        "200":
+          description: Reintento idempotente
+        "201":
+          description: Corrección registrada
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/treatment-medications/{treatmentMedication}/prn-records:
+    post:
+      summary: Registrar administración según necesidad (PRN)
+      operationId: storePrnRecord
+      tags: [Doses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: treatmentMedication
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StorePrnRecordRequest"
+      responses:
+        "200":
+          description: Reintento idempotente
+        "201":
+          description: Administración PRN registrada
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/doses/sync:
+    post:
+      summary: Sincronización por lotes de eventos offline generados en móvil
+      operationId: syncDoses
+      tags: [Sync]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncDosesRequest"
+      responses:
+        "200":
+          description: Resultado por evento (applied, duplicate, conflict, forbidden, error)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SyncEventResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+components:
+  parameters:
+    PatientId:
+      name: patient
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+  responses:
+    Unauthorized:
+      description: No autenticado
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorMessage"
+    Forbidden:
+      description: Cuenta inactiva o sin permisos suficientes
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorMessage"
+    Conflict:
+      description: Ya existe una declaración vigente; emitir una corrección explícita
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [message, current_dose_record_id]
+            properties:
+              message:
+                type: string
+              current_dose_record_id:
+                type: [string, "null"]
+                format: uuid
+    ValidationError:
+      description: Error de validación o regla de dominio
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationError"
+  schemas:
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+        - password_confirmation
+        - device_name
+        - accepted_privacy_version
+        - accepted_terms_version
+      properties:
+        name:
+          type: string
+          maxLength: 160
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+        password_confirmation:
+          type: string
+          minLength: 8
+        phone:
+          type: [string, "null"]
+          maxLength: 32
+        device_name:
+          type: string
+          maxLength: 120
+        timezone:
+          type: [string, "null"]
+          example: America/Lima
+        create_patient_profile:
+          type: boolean
+          default: true
+        accepted_privacy_version:
+          type: string
+          maxLength: 32
+          example: "2027.1"
+        accepted_terms_version:
+          type: string
+          maxLength: 32
+          example: "2027.1"
+    LoginRequest:
+      type: object
+      required: [email, password, device_name]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        device_name:
+          type: string
+          maxLength: 120
+    StoreDependentPatientRequest:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          maxLength: 160
+        birth_date:
+          type: [string, "null"]
+          format: date
+        timezone:
+          type: [string, "null"]
+          example: America/Lima
+        notes:
+          type: [string, "null"]
+          maxLength: 1000
+        relationship_label:
+          type: [string, "null"]
+          maxLength: 64
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+    User:
+      type: object
+      required: [id, name, email, role, is_active]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUIDv7
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: [string, "null"]
+        role:
+          type: string
+          enum: [user, admin]
+        is_active:
+          type: boolean
+        patient_profile:
+          oneOf:
+            - $ref: "#/components/schemas/PatientProfile"
+            - type: "null"
+        caregiver_profile:
+          oneOf:
+            - $ref: "#/components/schemas/CaregiverProfile"
+            - type: "null"
+    PatientProfile:
+      type: object
+      required: [id, profile_type, display_name, timezone, is_active]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUIDv7
+        user_id:
+          type: [string, "null"]
+          format: uuid
+        profile_type:
+          type: string
+          enum: [autonomous, dependent]
+        display_name:
+          type: string
+        birth_date:
+          type: [string, "null"]
+          format: date
+        timezone:
+          type: string
+          example: America/Lima
+        notes:
+          type: [string, "null"]
+        is_active:
+          type: boolean
+    CaregiverProfile:
+      type: object
+      required: [id, user_id, display_name, is_active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        contact_phone:
+          type: [string, "null"]
+        is_active:
+          type: boolean
+    CaregiverRelationship:
+      type: object
+      required: [id, patient_id, caregiver_id, is_primary, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        caregiver_id:
+          type: string
+          format: uuid
+        is_primary:
+          type: boolean
+        status:
+          type: string
+          enum: [pending, active, rejected, revoked]
+        relationship_label:
+          type: [string, "null"]
+        patient:
+          $ref: "#/components/schemas/PatientProfile"
+    ErrorMessage:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    ValidationError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    Medication:
+      type: object
+      required: [id, scope, name, is_active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [platform, personal]
+        patient_id:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: string
+        strength_value:
+          type: [number, string, "null"]
+        strength_unit:
+          type: [string, "null"]
+        strength_display:
+          type: [string, "null"]
+        pharmaceutical_form:
+          type: [string, "null"]
+        is_active:
+          type: boolean
+    StorePersonalMedicationRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 160
+        active_ingredient:
+          type: [string, "null"]
+          maxLength: 160
+        strength_value:
+          type: [number, "null"]
+        strength_unit:
+          type: [string, "null"]
+        strength_display:
+          type: [string, "null"]
+        pharmaceutical_form:
+          type: [string, "null"]
+        default_inventory_unit:
+          type: [string, "null"]
+        description:
+          type: [string, "null"]
+    StoreTreatmentRequest:
+      type: object
+      required: [name, start_date]
+      properties:
+        name:
+          type: string
+          maxLength: 160
+        instructions:
+          type: [string, "null"]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: [string, "null"]
+          format: date
+    StoreTreatmentMedicationRequest:
+      type: object
+      required: [medication_id, dosage_quantity, dosage_unit, start_date]
+      properties:
+        medication_id:
+          type: string
+          format: uuid
+        schedule_mode:
+          type: string
+          enum: [scheduled, as_needed]
+        dosage_quantity:
+          type: number
+        dosage_unit:
+          type: string
+        route:
+          type: [string, "null"]
+        instructions:
+          type: [string, "null"]
+        prn_indication:
+          type: [string, "null"]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: [string, "null"]
+          format: date
+    StoreRegimenVersionRequest:
+      type: object
+      properties:
+        dosage_quantity:
+          type: number
+        dosage_unit:
+          type: string
+        schedule_mode:
+          type: string
+          enum: [scheduled, as_needed]
+        route:
+          type: [string, "null"]
+        instructions:
+          type: [string, "null"]
+        prn_indication:
+          type: [string, "null"]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: [string, "null"]
+          format: date
+    StoreDoseDeclarationRequest:
+      type: object
+      required: [outcome, client_event_id, source, recorded_at_device]
+      properties:
+        outcome:
+          type: string
+          enum: [confirmed, skipped, unable_to_confirm]
+        client_event_id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [mobile, web]
+        recorded_at_device:
+          type: string
+          format: date-time
+        note:
+          type: [string, "null"]
+    StoreDoseCorrectionRequest:
+      type: object
+      required: [supersedes_record_id, outcome, correction_reason, client_event_id, source, recorded_at_device]
+      properties:
+        supersedes_record_id:
+          type: string
+          format: uuid
+        outcome:
+          type: string
+          enum: [confirmed, skipped, unable_to_confirm]
+        correction_reason:
+          type: string
+        client_event_id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [mobile, web]
+        recorded_at_device:
+          type: string
+          format: date-time
+        note:
+          type: [string, "null"]
+    StorePrnRecordRequest:
+      type: object
+      required: [client_event_id, source, recorded_at_device]
+      properties:
+        client_event_id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [mobile, web]
+        recorded_at_device:
+          type: string
+          format: date-time
+        quantity_taken:
+          type: [number, "null"]
+        quantity_unit:
+          type: [string, "null"]
+        note:
+          type: [string, "null"]
+    SyncDosesRequest:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [event_kind, client_event_id, source, recorded_at_device]
+            properties:
+              event_kind:
+                type: string
+                enum: [scheduled_declaration, scheduled_correction, prn_administration]
+              client_event_id:
+                type: string
+                format: uuid
+              source:
+                type: string
+                enum: [mobile, web]
+              recorded_at_device:
+                type: string
+                format: date-time
+              scheduled_dose_id:
+                type: [string, "null"]
+                format: uuid
+              treatment_medication_id:
+                type: [string, "null"]
+                format: uuid
+              supersedes_record_id:
+                type: [string, "null"]
+                format: uuid
+              outcome:
+                type: [string, "null"]
+                enum: [confirmed, skipped, unable_to_confirm]
+              correction_reason:
+                type: [string, "null"]
+              quantity_taken:
+                type: [number, "null"]
+              quantity_unit:
+                type: [string, "null"]
+              note:
+                type: [string, "null"]
+    SyncEventResult:
+      type: object
+      required: [client_event_id, status]
+      properties:
+        client_event_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [applied, duplicate, conflict, forbidden, error]
+        dose_record_id:
+          type: string
+          format: uuid
+        current_dose_record_id:
+          type: [string, "null"]
+          format: uuid
+        message:
+          type: string

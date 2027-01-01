@@ -122,7 +122,7 @@ class TreatmentService
                 ->update([
                     'is_current' => false,
                     'is_active' => false,
-                    'effective_to' => $now,
+                    'effective_to' => DB::raw('GREATEST(effective_from, now())'),
                 ]);
 
             $cancelledFutureDoses = ScheduledDose::query()
