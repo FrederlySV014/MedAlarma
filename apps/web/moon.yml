@@ -1,0 +1,44 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: "typescript"
+layer: "application"
+stack: "frontend"
+
+project:
+  name: "MedAlarma Web"
+  description: "Aplicación web de MedAlarma construida con Next.js y TypeScript."
+
+tasks:
+  dev:
+    command: "pnpm run dev"
+    preset: "server"
+
+  build:
+    command: "pnpm run build"
+    inputs:
+      - "src/**/*"
+      - "public/**/*"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - "eslint.config.mjs"
+    outputs:
+      - ".next"
+
+  lint:
+    command: "pnpm run lint"
+    inputs:
+      - "src/**/*"
+      - "eslint.config.mjs"
+      - "package.json"
+      - "tsconfig.json"
+
+  typecheck:
+    command: "pnpm exec tsc --noEmit"
+    inputs:
+      - "src/**/*"
+      - "next-env.d.ts"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - "package.json"

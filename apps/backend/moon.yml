@@ -1,0 +1,44 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: "php"
+layer: "application"
+stack: "backend"
+
+toolchains:
+  default: "system"
+  javascript: false
+  node: false
+  pnpm: false
+
+project:
+  name: "MedAlarma Backend"
+  description: "API REST de MedAlarma construida con Laravel y PHP."
+
+tasks:
+  dev:
+    command: "composer run dev"
+    preset: "server"
+
+  test:
+    command: "php artisan test"
+    inputs:
+      - "app/**/*"
+      - "bootstrap/**/*"
+      - "config/**/*"
+      - "database/**/*"
+      - "routes/**/*"
+      - "tests/**/*"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+
+  lint:
+    command: "php vendor/bin/pint --test"
+    inputs:
+      - "app/**/*"
+      - "bootstrap/**/*"
+      - "config/**/*"
+      - "database/**/*"
+      - "routes/**/*"
+      - "tests/**/*"
+      - "composer.json"

@@ -1,0 +1,9 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+layer: "library"
+stack: "backend"
+language: "unknown"
+
+project:
+  name: "MedAlarma API Contracts"
+  description: "Contrato OpenAPI compartido entre backend (Laravel), web (Next.js) y mobile (Flutter)."
