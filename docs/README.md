@@ -18,14 +18,22 @@ docs/
 └── api/                             # Convenciones REST, Sanctum, OpenAPI y protocolo de sync
 ```
 
+## Módulos implementados (MVP — Capa de datos y servicios de dominio)
+
+* [Módulo 1 — Identidad, perfiles y consentimientos](modules/01-identity-and-profiles.md)
+* [Módulo 2 — Vinculaciones, permisos y auditoría](modules/02-caregivers-permissions-audit.md)
+* [Módulo 3 — Medicamentos y tratamientos versionados](modules/03-medications-and-treatments.md)
+* [Módulo 4 — Horarios normalizados, dosis, PRN y adherencia](modules/04-schedules-doses-and-adherence.md)
+* [Módulo 5 — Recordatorios, reglas de alerta y notificaciones idempotentes](modules/05-reminders-and-notifications.md)
+
 ## Hoja de ruta
 
 | Fase | Entregable | Estado |
 | :--- | :--- | :--- |
 | **1. Dominio y ADRs** | `architecture/domain-model.md` y `architecture/decisions.md` (ADR-001 a ADR-009) | Aprobada |
-| **2. Mapa de datos e invariantes** | `database/erd.md` (PostgreSQL 18.7 + Laravel 13) | Aprobada para implementación incremental |
-| **3. Implementación por módulos (MVP)** | Migraciones, modelos, servicios y tests PHPUnit contra PostgreSQL 18.7 | Siguiente paso (Módulo 1: Identidad y perfiles) |
-| **4. Contrato API y Sync** | OpenAPI en `packages/api-contracts/` y documentación en `api/` | Pendiente |
+| **2. Mapa de datos e invariantes** | `database/erd.md` (PostgreSQL 18.7 + Laravel 13) | Aprobada |
+| **3. Implementación por módulos (MVP)** | Módulos 1–5 (migraciones, modelos, servicios y tests PostgreSQL 18.7) | Completada |
+| **4. Contrato API y CI** | API REST `/api/v1` (Sanctum), OpenAPI en `packages/api-contracts/` y workflows CI | Siguiente paso |
 
 ## Alcance por etapas
 
